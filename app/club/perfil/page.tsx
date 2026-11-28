@@ -1,12 +1,12 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { auth } from '@/lib/auth';
+import { getAuth } from '@/lib/auth';
 import BotonLogout from '@/components/BotonLogout';
 
 export default async function PaginaPerfil() {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
+const session = await getAuth().api.getSession({
+  headers: await headers(),
+});
 
   if (!session) {
     redirect('/login');

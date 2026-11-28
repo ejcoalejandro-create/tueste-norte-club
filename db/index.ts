@@ -1,8 +1,8 @@
-import Database from 'better-sqlite3';
-import { drizzle } from 'drizzle-orm/better-sqlite3';
+import { drizzle } from 'drizzle-orm/d1';
+import { getCloudflareContext } from '@opennextjs/cloudflare';
 import * as schema from './schema';
 
-const sqlite = new Database('sqlite/club.db');
-sqlite.pragma('foreign_keys = ON');
-
-export const db = drizzle({ client: sqlite, schema });
+export function getDb() {
+  const { env } = getCloudflareContext();
+  return drizzle(env.DB, { schema });
+}
