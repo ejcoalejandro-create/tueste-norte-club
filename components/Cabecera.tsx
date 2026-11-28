@@ -2,10 +2,10 @@ import Link from 'next/link';
 import MenuUsuario from '@/components/MenuUsuario';
 
 const enlaces = [
-  { texto: 'Mi suscripción', href: '/' },
   { texto: 'Cafés del mes', href: '/cafes' },
-  { texto: 'Pedidos', href: '/pedidos' },
-  { texto: 'Hazte socio', href: '/alta' },
+  { texto: 'Mi suscripción', href: '/club' },
+  { texto: 'Mis pedidos', href: '/club/pedidos' },
+  { texto: 'Hazte socio', href: '/registro' },
 ];
 
 export default function Cabecera() {
