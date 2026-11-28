@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import MenuUsuario from '@/components/MenuUsuario';
 
 const enlaces = [
   { texto: 'Mi suscripción', href: '/' },
@@ -16,7 +17,7 @@ export default function Cabecera() {
         </Link>
 
         {/* Escritorio: menú en fila */}
-        <ul className="hidden gap-6 sm:flex">
+        <ul className="hidden items-center gap-6 sm:flex">
           {enlaces.map((enlace) => (
             <li key={enlace.href}>
               <Link href={enlace.href} className="text-stone-600 hover:text-amber-800">
@@ -24,6 +25,9 @@ export default function Cabecera() {
               </Link>
             </li>
           ))}
+          <li>
+            <MenuUsuario />
+          </li>
         </ul>
 
         {/* Móvil: desplegable sin JavaScript */}
@@ -39,6 +43,9 @@ export default function Cabecera() {
                 </Link>
               </li>
             ))}
+            <li className="px-4 py-3">
+              <MenuUsuario />
+            </li>
           </ul>
         </details>
       </nav>
