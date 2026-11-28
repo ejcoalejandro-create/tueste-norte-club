@@ -1,214 +1,191 @@
 # Club Tueste Norte — área de socios
 
-Aplicación del **Club Tueste Norte**, una suscripción mensual de café de la tostaduría Tueste Norte.
-Empezó como prototipo con datos de mentira (semana 6) y desde la semana 7 **guarda datos de verdad**:
-los socios se dan de alta con un formulario, los planes y los pedidos viven en una base de datos y
-hay un endpoint JSON para consultar los pedidos desde fuera.
+Área de socios del **Club Tueste Norte** (suscripción mensual de café de especialidad).
+Cada socio entra con su email y contraseña, ve **su** suscripción y **sus** pedidos, y la aplicación está
+publicada en internet.
 
-Hecho con **Next.js 16 (App Router)**, **TypeScript**, **Tailwind CSS 4** y **Drizzle ORM** sobre **SQLite**.
+**URL pública:** https://tueste-norte-club.ejcoalejandro.workers.dev
 
-## Cómo arrancarlo
+Hecho con Next.js 16 (App Router), TypeScript, Tailwind CSS 4, **better-auth** (login con email y contraseña),
+**Drizzle ORM** y **Cloudflare D1** (SQLite), desplegado en **Cloudflare Workers** con `@opennextjs/cloudflare`.
 
-Requisito: Node.js 20.9 o superior (recomendado 22 o 24).
+## Cómo arrancarlo en local
+
+Requisito: Node.js 20.9 o superior.
 
 ```bash
 npm install
-npx drizzle-kit push        # crea las tablas en sqlite/club.db
-npx tsx db/seed.ts          # inserta planes, clientes y pedidos de ejemplo
-npm run dev                 # http://localhost:3000
 ```
 
-También hay atajos en `package.json`: `npm run db:push`, `npm run db:seed` y `npm run db:studio`
-(este último abre Drizzle Studio, un visor de la base de datos).
+1. Crea un archivo `.env.local` (no se sube a Git; hay una plantilla en `.env.example`):
 
-`npm run build` compila para producción y `npm run start` sirve la web compilada.
+   ```
+   BETTER_AUTH_SECRET=<un texto aleatorio de al menos 32 caracteres>
+   BETTER_AUTH_URL=http://localhost:3000
+   ```
 
-La base de datos **no se sube a Git**: es el archivo `sqlite/club.db`, que se reconstruye con los dos
-comandos de arriba. La carpeta `sqlite/` sí está en el repositorio (con un `.gitkeep`) para que SQLite
-tenga dónde crear el archivo.
+   Un secret de ejemplo se genera con `openssl rand -base64 32`, o en PowerShell con
+   `[Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`.
 
-Solo el ejercicio 3 de la semana 6 necesita un WordPress local y un archivo `.env.local`
-(hay una plantilla en `.env.example`):
+2. Crea las tablas y los planes en la base D1 **local** (una copia simulada en `.wrangler/`, ignorada por Git):
 
-```
-WP_API_URL=http://localhost/tueste-norte-wp/wp-json
-```
+   ```bash
+   npx wrangler d1 migrations apply tueste-norte-club --local
+   ```
+
+3. Arranca:
+
+   ```bash
+   npm run dev        # http://localhost:3000
+   ```
+
+Para probar la app en el motor de Workers (más parecido a producción): `npm run preview`.
+En ese modo los valores de `.env.local` no se leen: se ponen en un archivo `.dev.vars` (también ignorado por Git).
+
+El `database_id` de `wrangler.jsonc` es el de mi base D1 en Cloudflare. En local no se usa; quien quiera desplegar su
+propia copia debe crear su base con `npx wrangler d1 create` y sustituir ese identificador.
 
 ## Rutas
 
-| Ruta | Archivo | Contenido |
+| Ruta | Acceso | Qué hace |
 |---|---|---|
-| `/` | `app/page.tsx` | Dashboard del socio (datos de ejemplo) con el selector de bolsas |
-| `/cafes` | `app/cafes/page.tsx` | Catálogo de los cafés del mes |
-| `/cafes/[slug]` | `app/cafes/[slug]/page.tsx` | Detalle de un café; `notFound()` si el slug no existe |
-| `/alta` | `app/alta/` | Formulario de alta de socios (Server Action) |
-| `/pedidos` | `app/pedidos/page.tsx` | Pedidos por mes con su cliente y su estado, leídos de la base de datos |
-| `GET /api/pedidos` | `app/api/pedidos/route.ts` | Pedidos en JSON (ver abajo) |
-| `/ejercicios/...` | `app/ejercicios/` | Ejercicios de la semana 6 |
+| `/` | público | Portada con los cafés del mes |
+| `/cafes`, `/cafes/[slug]` | público | Catálogo y detalle de cada café |
+| `/registro` | público | Crea la cuenta y elige plan (los planes se leen de la base de datos) |
+| `/login` | público | Entrar |
+| `/club` | **con sesión** | Suscripción del usuario (plan, gramos al mes, precio). Si aún no tiene plan, permite elegirlo |
+| `/club/pedidos` | **con sesión** | Pedidos del usuario agrupados por mes, con su estado |
+| `/club/perfil` | **con sesión** | Nombre, email y cierre de sesión |
+| `GET /api/pedidos` | **con sesión** | Pedidos del usuario en JSON (`?estado=` opcional) |
+| `/api/auth/*` | — | Rutas internas de better-auth (registro, login, logout, sesión) |
+
+Sin sesión, cualquier página de `/club` redirige a `/login`, y `/api/pedidos` responde `401`.
 
 ## Base de datos
 
-SQLite en un único archivo (`sqlite/club.db`), manejado con Drizzle ORM. El schema está en `db/schema.ts`.
+D1 (SQLite) con Drizzle. El schema está en `db/schema.ts` y `db/auth-schema.ts`.
 
-| Tabla | Columnas principales | Relaciones |
-|---|---|---|
-| `planes` | `id`, `nombre`, `gramos_al_mes`, `precio_mensual` | Un plan tiene muchos clientes |
-| `clientes` | `id`, `nombre`, `email` (**único**), `plan_id`, `creado_en` | `plan_id` → `planes.id`; un cliente tiene muchos pedidos |
-| `pedidos` | `id`, `cliente_id`, `mes` (`AAAA-MM`), `cafe`, `estado` | `cliente_id` → `clientes.id` |
+| Tabla | Para qué |
+|---|---|
+| `user`, `session`, `account`, `verification` | Tablas de better-auth. La contraseña se guarda **como hash** en `account`, nunca en claro |
+| `planes` | Catálogo: nombre, gramos al mes y precio mensual. Está en la base de datos y no escrito en las páginas, para poder subir precios |
+| `clientes` | La suscripción: `userId` (único, clave foránea a `user`) y `planId` (clave foránea a `planes`) |
+| `pedidos` | Pedido de un cliente: mes (`AAAA-MM`), café y estado (`pendiente`, `tostando`, `enviado`, `entregado`) |
 
-El `estado` de un pedido es uno de `pendiente`, `tostando`, `enviado` o `entregado`.
+Los pedidos los introduce la tostaduría a mano. Para añadir uno a un socio por su email:
 
-- Las **claves foráneas** (`references`) las hace cumplir la base de datos: no se puede crear un cliente
-  con un plan que no existe.
-- Las **`relations()`** de Drizzle no crean nada en la base de datos: sirven para consultar con `with`
-  y traer, por ejemplo, el cliente y su plan de cada pedido en una sola consulta.
-- Los planes y sus precios están en la base de datos y no escritos en la página, porque el cliente los
-  subirá en septiembre: se cambian ahí y el formulario de alta los refleja sin tocar código.
+```bash
+npx wrangler d1 execute tueste-norte-club --remote --command "INSERT INTO pedidos (cliente_id, mes, cafe, estado) SELECT c.id, '2026-11', 'Amanecer', 'tostando' FROM clientes c JOIN user u ON u.id = c.user_id WHERE u.email = 'socio@ejemplo.com'"
+```
 
-La conexión está en `db/index.ts` y activa `foreign_keys = ON` (en SQLite es una opción de cada conexión).
+(`--local` en lugar de `--remote` para la base de desarrollo.)
 
-**Por qué `sqlite/` y no `data/`:** la carpeta `data/` contiene código que sí se versiona (los cafés del
-mes y los datos del socio de ejemplo), así que la base de datos va aparte.
+### Migraciones
 
-## Alta de socios
+Las genera Drizzle y las aplica wrangler:
 
-`/alta` es un Server Component que lee los planes de la base de datos y se los pasa al formulario
-(`FormularioAlta`, Client Component). El formulario llama a la Server Action `altaSocio`
-(`app/alta/actions.ts`), que:
+```bash
+npm run db:generate                                              # tras cambiar el schema
+npx wrangler d1 migrations apply tueste-norte-club --local       # base de desarrollo
+npx wrangler d1 migrations apply tueste-norte-club --remote      # base de producción
+```
 
-1. **Valida en el servidor**: nombre no vacío, email con formato válido y plan existente. La validación
-   del navegador (`required`) no sustituye a esta, porque una Server Action es una ruta HTTP pública.
-2. **Inserta** el cliente con Drizzle.
-3. **Captura el email duplicado**: el índice único de `clientes.email` hace que SQLite rechace el insert
-   con el código `SQLITE_CONSTRAINT_UNIQUE`. La acción lo convierte en un mensaje razonable y la
-   aplicación no se cae. El email se guarda en minúsculas para que `Ana@mail.com` y `ana@mail.com`
-   cuenten como el mismo.
-4. **Revalida** `/alta` y `/pedidos` con `revalidatePath`.
+`drizzle/0001_planes_iniciales.sql` es una migración manual que inserta los tres planes (Pequeño, Habitual y
+Familiar), para que existan también en producción.
 
-## Pedidos
+## Seguridad: cada usuario ve solo lo suyo
 
-`/pedidos` es un Server Component que consulta con `db.query.pedidos.findMany({ with: { cliente: { with: { plan: true } } } })`,
-agrupa por mes y enseña cliente, plan, café y estado. No hay datos escritos en la página: si la tabla
-está vacía muestra «Todavía no hay pedidos». Es dinámica (`force-dynamic`) para leer la base de datos en
-cada visita. La página no muestra el email de los clientes.
+- **El servidor decide quién eres** a partir de la cookie de sesión. Ninguna página, formulario ni API recibe un
+  `userId` o un `clienteId` desde fuera, así que no hay ids que cambiar en la URL.
+- `lib/sesion.ts` (`exigirSesion`) se llama en **cada** página de `/club`, además del layout, porque los layouts de Next.js
+  no se vuelven a ejecutar al navegar entre páginas hijas.
+- Las consultas de pedidos filtran siempre por el cliente del usuario de la sesión (`clientes.userId = session.user.id`).
+- La Server Action `crearSuscripcion` (`app/club/actions.ts`) es una ruta HTTP pública, así que comprueba la sesión,
+  valida que el plan exista y toma el `userId` de la sesión, no del navegador.
+- `GET /api/pedidos` hace lo mismo: `401` sin sesión, `400` si `?estado=` no es válido, y devuelve solo los pedidos propios.
+- La cookie de sesión es `HttpOnly`: el JavaScript de la página no puede leerla, lo que impide que un script inyectado (XSS) la robe.
+
+### Prueba realizada
+
+Con dos cuentas creadas en la URL pública, en ventanas privadas distintas, cada una ve en `/club/pedidos` y en
+`/api/pedidos` únicamente su pedido; sin sesión, `/club` redirige a `/login` y `/api/pedidos` responde `401`.
 
 ## API: `GET /api/pedidos`
 
-Devuelve los pedidos en JSON, con los datos del cliente y de su plan, del mes más reciente al más antiguo.
+Devuelve los pedidos del usuario con sesión, del mes más reciente al más antiguo.
 
 | | |
 |---|---|
-| **URL** | `/api/pedidos` |
 | **Método** | `GET` |
-| **Parámetro opcional** | `estado`: filtra por estado (`pendiente`, `tostando`, `enviado` o `entregado`) |
-| **Respuesta correcta** | `200 OK` con un array JSON |
-| **Estado no válido** | `400 Bad Request` con `{ "error": "..." }` |
+| **Parámetro opcional** | `estado`: `pendiente`, `tostando`, `enviado` o `entregado` |
+| **Respuestas** | `200` con un array JSON · `400` si `estado` no es válido · `401` sin sesión |
 
-Probar todos los pedidos:
-
-```bash
-curl.exe -i http://localhost:3000/api/pedidos
-```
-
-Fragmento de la respuesta real (el array completo tiene seis pedidos):
+Ejemplo de respuesta:
 
 ```json
 [
   {
-    "id": 4,
-    "mes": "2026-11",
-    "cafe": "Ceniza Volcánica",
-    "estado": "enviado",
-    "cliente": {
-      "id": 1,
-      "nombre": "Lucía Fernández",
-      "email": "lucia@example.com",
-      "plan": { "nombre": "Habitual", "gramosAlMes": 500, "precioMensual": 22 }
-    }
-  },
-  {
-    "id": 5,
+    "id": 1,
     "mes": "2026-11",
     "cafe": "Amanecer",
     "estado": "tostando",
-    "cliente": {
-      "id": 2,
-      "nombre": "Mateo Ruiz",
-      "email": "mateo@example.com",
-      "plan": { "nombre": "Pequeño", "gramosAlMes": 250, "precioMensual": 11.9 }
-    }
+    "plan": { "nombre": "Habitual", "gramosAlMes": 500, "precioMensual": 22 }
   }
 ]
 ```
 
-Filtrar por estado (las comillas son necesarias en PowerShell):
+Sin sesión:
 
 ```bash
-curl.exe -i "http://localhost:3000/api/pedidos?estado=enviado"
+curl.exe -i https://tueste-norte-club.ejcoalejandro.workers.dev/api/pedidos
 ```
 
-Devuelve solo los pedidos enviados (en los datos de ejemplo, el de Lucía Fernández).
+```
+HTTP/1.1 401 Unauthorized
+{"error":"No autenticado. Inicia sesión para consultar tus pedidos."}
+```
 
-Estado no válido:
+Con sesión, basta abrir la URL en el navegador donde has iniciado sesión (o enviar la cookie de sesión con `curl`).
+
+## Despliegue en Cloudflare
 
 ```bash
-curl.exe -i "http://localhost:3000/api/pedidos?estado=roto"
+npx wrangler login                                   # una vez
+npx wrangler d1 migrations apply tueste-norte-club --remote
+npx wrangler secret put BETTER_AUTH_SECRET           # un secret distinto al de local
+npx wrangler secret put BETTER_AUTH_URL              # https://tueste-norte-club.ejcoalejandro.workers.dev
+npm run deploy
 ```
 
-```
-HTTP/1.1 400 Bad Request
-{"error":"Estado no válido: \"roto\". Valores admitidos: pendiente, tostando, enviado, entregado."}
-```
+Ningún secret está en el repositorio: `BETTER_AUTH_SECRET` y `BETTER_AUTH_URL` viven cifrados en Cloudflare,
+y `.env.local` y `.dev.vars` están en el `.gitignore`.
 
-**Limitación conocida:** la respuesta incluye el email de cada cliente y todavía **no hay autenticación**,
-así que cualquiera que conozca la URL puede leerlo. Es aceptable para un prototipo local, y habrá que
-protegerlo (login y permisos) antes de publicarlo.
+## Decisiones y detalles técnicos
 
-## Fuente de datos
+- **`getDb()` y `getAuth()` son funciones**, no constantes: el binding `env.DB` de D1 solo existe dentro de una petición,
+  y al cargar el módulo no hay entorno. Cada función crea la conexión cuando se necesita.
+- **Las cabeceras se leen antes de crear `auth`** (`lib/sesion.ts`): es lo que marca la ruta como dinámica. Si no, el build
+  intenta generar `/club` como página estática y falla porque no hay entorno de Cloudflare.
+- **El plan se elige al registrarse.** Si una cuenta se crea sin plan, `/club` permite elegirlo.
+- **La barra de navegación** usa `useSession()` en un componente de cliente pequeño (`MenuUsuario`): así el resto de páginas
+  siguen siendo estáticas, y la seguridad real se comprueba en el servidor.
+- **`cacheComponents` y `partialPrefetching` están desactivados** en `next.config.ts`: no son compatibles con las páginas
+  dinámicas que usamos (`force-dynamic`) y el adaptador de Cloudflare todavía no soporta Cache Components por completo.
+- OpenNext avisa de que no es del todo compatible con Windows; el build y el despliegue funcionaron igualmente.
 
-- **Planes, clientes y pedidos:** base de datos SQLite con Drizzle.
-- **Cafés del mes y datos del socio de ejemplo del dashboard:** módulos tipados en `data/`
-  (`cafes.ts` y `socio.ts`). Siguen así a propósito: el catálogo de cafés no formaba parte del encargo
-  de esta semana.
+## Limitaciones conocidas
 
-## Client Components
-
-- **`SelectorBolsas`**: necesita estado (`useState`) y reaccionar a clics, algo que solo existe en el navegador.
-- **`BotonFavorito`**: mismo motivo.
-- **`FormularioAlta`**: usa `useActionState` (para mostrar el resultado de la Server Action) y
-  `useFormStatus` (para el botón «Enviando…»), hooks que solo existen en el navegador.
-- **`error.tsx`** del ejercicio 3 de la semana 6: los límites de error de Next.js deben ser Client Components.
-
-El resto (layout, páginas, `Cabecera`, `TarjetaCafe`, `EtiquetaTueste`, `EtiquetaEstado`) son Server
-Components: no envían JavaScript al navegador. La cabecera usa `<details>` para el menú móvil precisamente
-para poder seguir siéndolo.
-
-## Configuración de Next.js
-
-En `next.config.ts` están desactivados `cacheComponents` y `partialPrefetching` (el modo nuevo de Next.js 16,
-en el que las páginas son dinámicas por defecto y los datos se envuelven en `<Suspense>`). Se desactivan
-porque `/alta` y `/pedidos` usan `export const dynamic = 'force-dynamic'`, que es incompatible con ese modo.
-El bloque `turbopack` conecta Tailwind con los archivos CSS.
-
-## Diseño responsive
-
-Tailwind con enfoque mobile first: una columna en móvil y dos o tres desde `sm` y `lg`, y un menú
-desplegable en pantallas pequeñas. La identidad visual (crema, marrón y ámbar) es la de Tueste Norte.
-
-## Ejercicios
-
-- **Semana 6**: dentro de esta app, bajo `/ejercicios` (componentes, rutas y layouts, y `fetch` en un
-  Server Component con `loading.tsx` y `error.tsx`).
-- **Semana 7**: en un repositorio aparte, `ejercicios-semana-07`
-  (https://github.com/ejcoalejandro-create/ejercicios-semana-07): Route Handlers, Drizzle con scripts y
-  una Server Action.
+- No hay verificación de email ni recuperación de contraseña.
+- Los pedidos se crean a mano con SQL; no hay panel de administración.
+- Un usuario tiene una única suscripción y no puede cambiar de plan desde la web.
 
 ## Estructura
 
 ```
-app/          rutas, layouts, Server Actions y Route Handlers (sin carpeta src)
-components/   Cabecera, TarjetaCafe, SelectorBolsas, EtiquetaTueste, EtiquetaEstado, BotonFavorito
-data/         cafes.ts, socio.ts, metodos.ts (datos de ejemplo tipados)
-db/           schema.ts, index.ts y seed.ts (Drizzle)
-sqlite/       club.db (no se sube a Git; la carpeta sí, con un .gitkeep)
+app/          páginas, Server Actions y Route Handlers (sin carpeta src)
+components/   Cabecera, MenuUsuario, BotonLogout, EtiquetaEstado, TarjetaCafe...
+data/         cafes.ts y datos de ejemplo de la semana 6
+db/           schema.ts, auth-schema.ts e index.ts (getDb)
+drizzle/      migraciones SQL generadas por Drizzle
+lib/          auth.ts (getAuth), auth-client.ts y sesion.ts (exigirSesion)
 ```
