@@ -1,16 +1,8 @@
-import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
-import { getAuth } from '@/lib/auth';
 import BotonLogout from '@/components/BotonLogout';
+import { exigirSesion } from '@/lib/sesion';
 
 export default async function PaginaPerfil() {
-const session = await getAuth().api.getSession({
-  headers: await headers(),
-});
-
-  if (!session) {
-    redirect('/login');
-  }
+  const session = await exigirSesion();
 
   return (
     <main className="mx-auto max-w-md p-6">
