@@ -1,5 +1,6 @@
 import { relations } from 'drizzle-orm';
 import { integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { user } from './auth-schema';
 
 export const ESTADOS_PEDIDO = ['pendiente', 'tostando', 'enviado', 'entregado'] as const;
 export type EstadoPedido = (typeof ESTADOS_PEDIDO)[number];
@@ -13,8 +14,10 @@ export const planes = sqliteTable('planes', {
 
 export const clientes = sqliteTable('clientes', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  nombre: text('nombre').notNull(),
-  email: text('email').notNull().unique(),
+  userId: text('user_id')
+    .notNull()
+    .unique()
+    .references(() => user.id, { onDelete: 'cascade' }),
   planId: integer('plan_id')
     .notNull()
     .references(() => planes.id),
@@ -27,8 +30,8 @@ export const pedidos = sqliteTable('pedidos', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   clienteId: integer('cliente_id')
     .notNull()
-    .references(() => clientes.id),
-  mes: text('mes').notNull(), // formato AAAA-MM, por ejemplo "2026-11"
+    .references(() => clientes.id, { onDelete: 'cascade' }),
+  mes: text('mes').notNull(),
   cafe: text('cafe').notNull(),
   estado: text('estado', { enum: ESTADOS_PEDIDO }).notNull().default('pendiente'),
 });
@@ -38,6 +41,7 @@ export const planesRelations = relations(planes, ({ many }) => ({
 }));
 
 export const clientesRelations = relations(clientes, ({ one, many }) => ({
+  user: one(user, { fields: [clientes.userId], references: [user.id] }),
   plan: one(planes, { fields: [clientes.planId], references: [planes.id] }),
   pedidos: many(pedidos),
 }));
@@ -49,4 +53,5 @@ export const pedidosRelations = relations(pedidos, ({ one }) => ({
 export type Plan = typeof planes.$inferSelect;
 export type Cliente = typeof clientes.$inferSelect;
 export type Pedido = typeof pedidos.$inferSelect;
+
 export * from './auth-schema';
