@@ -43,3 +43,6 @@ next-env.d.ts
 # Base de datos local
 /sqlite/*
 !/sqlite/.gitkeep
+.open-next
+.wrangler
+.dev.vars
