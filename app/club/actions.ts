@@ -11,7 +11,8 @@ type Resultado = { ok: true } | { ok: false; error: string };
 
 export async function crearSuscripcion(planId: number): Promise<Resultado> {
   // 1) Quién es: sale de la cookie de sesión, nunca de un dato que mande el navegador.
-  const session = await getAuth().api.getSession({ headers: await headers() });
+ const cabeceras = await headers();
+const session = await getAuth().api.getSession({ headers: cabeceras });
   if (!session) {
     return { ok: false, error: 'Tienes que iniciar sesión.' };
   }
