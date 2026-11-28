@@ -49,3 +49,4 @@ export const pedidosRelations = relations(pedidos, ({ one }) => ({
 export type Plan = typeof planes.$inferSelect;
 export type Cliente = typeof clientes.$inferSelect;
 export type Pedido = typeof pedidos.$inferSelect;
+export * from './auth-schema';
