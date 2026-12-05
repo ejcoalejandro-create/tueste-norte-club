@@ -10,22 +10,22 @@ export default function ReanudarSuscripcion() {
   const [enviando, setEnviando] = useState(false);
 
   async function reanudar() {
-  setError(null);
-  setEnviando(true);
+    setError(null);
+    setEnviando(true);
 
-  try {
-    const resultado = await reanudarSuscripcion();
-    if (!resultado.ok) {
-      setError(resultado.error);
-      return;
+    try {
+      const resultado = await reanudarSuscripcion();
+      if (!resultado.ok) {
+        setError(resultado.error);
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError('No se pudo conectar con el servidor. Inténtalo de nuevo.');
+    } finally {
+      setEnviando(false);
     }
-    router.refresh();
-  } catch {
-    setError('No se pudo conectar con el servidor. Inténtalo de nuevo.');
-  } finally {
-    setEnviando(false);
   }
-}
 
   return (
     <div className="space-y-3">
