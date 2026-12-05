@@ -16,16 +16,20 @@ export default function PausarSuscripcion({ inicioPausa }: { inicioPausa: string
     setError(null);
     setEnviando(true);
 
-    // Aquí no se valida el plazo: lo decide el servidor.
-    const meses = Number(new FormData(e.currentTarget).get('meses'));
-    const resultado = await pausarSuscripcion(meses);
-
-    setEnviando(false);
-    if (!resultado.ok) {
-      setError(resultado.error);
-      return;
+    try {
+      // Aquí no se valida el plazo: lo decide el servidor.
+      const meses = Number(new FormData(e.currentTarget).get('meses'));
+      const resultado = await pausarSuscripcion(meses);
+      if (!resultado.ok) {
+        setError(resultado.error);
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError('No se pudo conectar con el servidor. Inténtalo de nuevo.');
+    } finally {
+      setEnviando(false);
     }
-    router.refresh();
   }
 
   return (
