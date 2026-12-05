@@ -82,7 +82,8 @@ export async function pausarSuscripcion(meses: number): Promise<Resultado> {
       .update(clientes)
       .set({ pausaDesde, reanudaEn: sumarMeses(pausaDesde, meses) })
       .where(eq(clientes.userId, session.user.id));
-  } catch {
+  } catch (error) {
+    console.error('pausarSuscripcion falló:', error);
     return { ok: false, error: 'No se pudo pausar la suscripción. Inténtalo de nuevo.' };
   }
 
@@ -119,7 +120,8 @@ export async function reanudarSuscripcion(): Promise<Resultado> {
       .update(clientes)
       .set({ reanudaEn: sumarMeses(mes, 1) })
       .where(eq(clientes.userId, session.user.id));
-  } catch {
+  } catch (error) {
+    console.error('reanudarSuscripcion falló:', error);
     return { ok: false, error: 'No se pudo reanudar la suscripción. Inténtalo de nuevo.' };
   }
 
