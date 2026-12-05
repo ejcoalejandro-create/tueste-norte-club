@@ -24,6 +24,10 @@ export const clientes = sqliteTable('clientes', {
   creadoEn: text('creado_en')
     .notNull()
     .$defaultFn(() => new Date().toISOString()),
+  // Pausa vigente o última pausa, como meses 'AAAA-MM': sin pedido desde pausaDesde (incluido)
+  // hasta reanudaEn (excluido). NULL si nunca ha pausado.
+  pausaDesde: text('pausa_desde'),
+  reanudaEn: text('reanuda_en'),
 });
 
 export const pedidos = sqliteTable('pedidos', {

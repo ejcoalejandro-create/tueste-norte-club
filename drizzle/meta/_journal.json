@@ -15,6 +15,13 @@
       "when": 1795901812136,
       "tag": "0001_planes_iniciales",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796451094700,
+      "tag": "0002_pausa_suscripcion",
+      "breakpoints": true
     }
   ]
 }
