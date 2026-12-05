@@ -33,7 +33,8 @@ en producción son secrets de Wrangler).
   el binding `env.DB` solo existe dentro de una petición (`getCloudflareContext()`). No las conviertas en singletons de módulo.
 - **Schema.** `db/schema.ts` (tablas de dominio `planes`, `clientes`, `pedidos` + relaciones Drizzle) reexporta
   `db/auth-schema.ts` (tablas de better-auth: `user`, `session`, `account`, `verification`). `clientes` es la suscripción:
-  un registro por `userId` (único). Los estados de pedido viven en `ESTADOS_PEDIDO`. Columnas en snake_case en SQL,
+  un registro por `userId` (único). El estado activa/pausada no se guarda: se deriva de `pausaDesde`/`reanudaEn`
+  (meses `AAAA-MM`) con `estaPausada()` de `lib/pausa.ts`; no hay cron. Los estados de pedido viven en `ESTADOS_PEDIDO`. Columnas en snake_case en SQL,
   camelCase en TS.
 - **Migraciones.** Las genera drizzle-kit en `drizzle/` y las aplica wrangler (`migrations_dir` en `wrangler.jsonc`).
   `drizzle/0001_planes_iniciales.sql` es manual (inserta los planes); no la regeneres ni la borres.
